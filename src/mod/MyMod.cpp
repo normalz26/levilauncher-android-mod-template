@@ -35,7 +35,7 @@ std::atomic<bool> g_eduMode{false};
 std::atomic<bool> g_previewMode{false};
 std::atomic<bool> g_adminTunnelView{false};
 
-char g_cmdBuffer[256] = "/gamemode spectator @s";
+char g_cmdBuffer = "/gamemode spectator @s";
 std::vector<std::string> g_cmdHistory;
 
 void* g_addrSwapBuffers = nullptr;
@@ -233,22 +233,22 @@ bool ClangeMeMod::load() {
 bool ClangeMeMod::enable() {
     g_addrSwapBuffers = dlsym(RTLD_DEFAULT, "eglSwapBuffers");
     if (g_addrSwapBuffers) {
-        pl::memory::hook(g_addrSwapBuffers, reinterpret_cast<void*>(&hook_eglSwapBuffers), reinterpret_cast<void**>(&orig_eglSwapBuffers), pl::memory::PriorityNormal);
+        pl::memory::hook(g_addrSwapBuffers, reinterpret_cast<void*>(&hook_eglSwapBuffers), reinterpret_cast<void**>(&orig_eglSwapBuffers));
     }
 
     g_addrKeyEvent = dlsym(RTLD_DEFAULT, "GameActivityKeyEvent_fromJava");
     if (g_addrKeyEvent) {
-        pl::memory::hook(g_addrKeyEvent, reinterpret_cast<void*>(&hook_KeyEvent_fromJava), reinterpret_cast<void**>(&orig_KeyEvent_fromJava), pl::memory::PriorityNormal);
+        pl::memory::hook(g_addrKeyEvent, reinterpret_cast<void*>(&hook_KeyEvent_fromJava), reinterpret_cast<void**>(&orig_KeyEvent_fromJava));
     }
 
     g_addrEduMode = dlsym(RTLD_DEFAULT, "Java_com_mojang_minecraftpe_MainActivity_isEduMode");
     if (g_addrEduMode) {
-        pl::memory::hook(g_addrEduMode, reinterpret_cast<void*>(&hook_isEduMode), reinterpret_cast<void**>(&orig_isEduMode), pl::memory::PriorityNormal);
+        pl::memory::hook(g_addrEduMode, reinterpret_cast<void*>(&hook_isEduMode), reinterpret_cast<void**>(&orig_isEduMode));
     }
 
     g_addrPreview = dlsym(RTLD_DEFAULT, "Java_com_mojang_minecraftpe_MainActivity_isPreview");
     if (g_addrPreview) {
-        pl::memory::hook(g_addrPreview, reinterpret_cast<void*>(&hook_isPreview), reinterpret_cast<void**>(&orig_isPreview), pl::memory::PriorityNormal);
+        pl::memory::hook(g_addrPreview, reinterpret_cast<void*>(&hook_isPreview), reinterpret_cast<void**>(&orig_isPreview));
     }
 
     bool registered = pl::modmenu::ModuleBuilder(kModuleId, "Admin Ultimate")
