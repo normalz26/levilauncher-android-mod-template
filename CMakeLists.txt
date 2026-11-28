@@ -7,11 +7,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-set(MOD_ID "clange_me" CACHE STRING "LeviLauncher mod package directory name")
-set(MOD_NAME "Clange Me Mod" CACHE STRING "LeviLauncher mod display name")
-set(MOD_AUTHOR "clange_me" CACHE STRING "LeviLauncher mod author")
-set(MOD_VERSION "0.1.0" CACHE STRING "LeviLauncher mod version")
-set(MOD_LIBRARY_NAME "clange_me" CACHE STRING "Native library name without lib prefix or .so suffix")
+# 1. ตั้งชื่อม็อดของคุณตรงนี้
+set(MOD_ID "admin_ultimate" CACHE STRING "LeviLauncher mod package directory name")
+set(MOD_NAME "Admin Ultimate Panel" CACHE STRING "LeviLauncher mod display name")
+set(MOD_AUTHOR "AdminDev" CACHE STRING "LeviLauncher mod author")
+set(MOD_VERSION "1.0.0" CACHE STRING "LeviLauncher mod version")
+set(MOD_LIBRARY_NAME "admin_ultimate" CACHE STRING "Native library name without lib prefix or .so suffix")
 set(MOD_MINECRAFT_VERSIONS "[\"1.26.*\"]" CACHE STRING "Raw JSON array for manifest minecraft_versions")
 set(MOD_ICON "" CACHE STRING "Optional package-relative icon path, such as icon.png")
 
@@ -43,13 +44,23 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/fmtlib/fmt.git
     GIT_TAG 11.2.0
 )
+# 2. เพิ่มการดึง Dear ImGui อัตโนมัติ
+FetchContent_Declare(
+    imgui
+    GIT_REPOSITORY https://github.com
+    GIT_TAG v1.91.5
+)
+
 set(FMT_DOC OFF CACHE BOOL "Disable fmt docs" FORCE)
 set(FMT_TEST OFF CACHE BOOL "Disable fmt tests" FORCE)
 set(FMT_INSTALL OFF CACHE BOOL "Disable fmt install rules" FORCE)
-FetchContent_MakeAvailable(preloader_android nlohmann_json boost_pfr magic_enum fmt)
+FetchContent_MakeAvailable(preloader_android nlohmann_json boost_pfr magic_enum fmt imgui)
 
 FetchContent_GetProperties(preloader_android)
 set(LEVI_PRELOADER_INCLUDE_DIR "${preloader_android_SOURCE_DIR}/include")
+
+FetchContent_GetProperties(imgui)
+set(IMGUI_DIR "${imgui_SOURCE_DIR}")
 
 if(NOT ANDROID)
     set(LEVI_GENERATED_CONFIG_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated-config")
@@ -81,7 +92,6 @@ if(NOT ANDROID)
 
     return()
 endif()
-
 if(NOT DEFINED LEVI_PACKAGE_CONFIG_DIR)
     set(LEVI_PACKAGE_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/config" CACHE PATH
         "Directory containing config.json and config.schema.json to package")
@@ -116,10 +126,17 @@ if(LEVI_LINK_PRELOADER AND NOT TARGET preloader)
     add_subdirectory("${preloader_android_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/_preloader_android")
 endif()
 
+# 3. เพิ่มไฟล์ซอร์สโค้ดของ ImGui เข้าไปในการ Build
 add_library(${MOD_LIBRARY_NAME} SHARED
     src/main.cpp
     src/mod/Config.cpp
     src/mod/MyMod.cpp
+    "${IMGUI_DIR}/imgui.cpp"
+    "${IMGUI_DIR}/imgui_draw.cpp"
+    "${IMGUI_DIR}/imgui_tables.cpp"
+    "${IMGUI_DIR}/imgui_widgets.cpp"
+    "${IMGUI_DIR}/backends/imgui_impl_android.cpp"
+    "${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp"
 )
 
 set_target_properties(${MOD_LIBRARY_NAME} PROPERTIES
@@ -130,6 +147,8 @@ target_include_directories(${MOD_LIBRARY_NAME}
     PRIVATE
         src
         "${LEVI_PRELOADER_INCLUDE_DIR}"
+        "${IMGUI_DIR}"
+        "${IMGUI_DIR}/backends"
 )
 
 target_compile_options(${MOD_LIBRARY_NAME}
@@ -142,9 +161,13 @@ target_link_options(${MOD_LIBRARY_NAME}
         "-Wl,-z,max-page-size=16384"
 )
 
+# 4. ลิงก์ไลบรารี EGL, GLESv2 และ android สำหรับวาดหน้าต่าง ImGui
 find_library(log-lib log REQUIRED)
 target_link_libraries(${MOD_LIBRARY_NAME} PRIVATE
     ${log-lib}
+    EGL
+    GLESv2
+    android
     nlohmann_json::nlohmann_json
     Boost::pfr
     magic_enum::magic_enum
