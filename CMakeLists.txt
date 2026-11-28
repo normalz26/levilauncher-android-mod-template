@@ -76,7 +76,8 @@ if(NOT ANDROID)
             "${LEVI_PRELOADER_INCLUDE_DIR}"
     )
 
-    target_compile_definitions(levi_config_generator PRIVATE PL_CONFIG_NO_RUNTIME)
+    target_compile_definitions(${MOD_LIBRARY_NAME} PRIVATE IMGUI_IMPL_OPENGL_ES3)
+
     target_link_libraries(levi_config_generator PRIVATE
         nlohmann_json::nlohmann_json
         Boost::pfr
@@ -164,7 +165,7 @@ find_library(log-lib log REQUIRED)
 target_link_libraries(${MOD_LIBRARY_NAME} PRIVATE
     ${log-lib}
     EGL
-    GLESv2
+    GLESv3
     android
     nlohmann_json::nlohmann_json
     Boost::pfr
