@@ -1,40 +1,52 @@
+#include "mod/MyMod.h"
+
 #include <pl/Mod.hpp>
 #include <pl/ModMenu.hpp>
 #include <pl/memory/Hook.hpp>
+
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <android/keycodes.h>
+#include <dlfcn.h>
 #include <jni.h>
+
 #include <atomic>
+#include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
-#include <cstring>
 
 #include "imgui.h"
 #include "imgui_impl_android.h"
 #include "imgui_impl_opengl3.h"
 
+namespace {
 
 constexpr const char* kModuleId = "admin.ultimate.panel";
 constexpr const char* kButtonId = "admin.ultimate.btn";
 
-static std::atomic<bool> g_modEnabled{true};
-static std::atomic<bool> g_showMenu{false};
-static std::atomic<bool> g_useFloatingBtn{true};
-static std::atomic<bool> g_useKeyboardKey{true};
-static bool g_imguiInitialized = false;
+std::atomic<bool> g_modEnabled{true};
+std::atomic<bool> g_showMenu{false};
+std::atomic<bool> g_useFloatingBtn{true};
+std::atomic<bool> g_useKeyboardKey{true};
+bool g_imguiInitialized = false;
 
-static std::atomic<bool> g_eduMode{false};
-static std::atomic<bool> g_previewMode{false};
-static std::atomic<bool> g_adminTunnelView{false};
+std::atomic<bool> g_eduMode{false};
+std::atomic<bool> g_previewMode{false};
+std::atomic<bool> g_adminTunnelView{false};
 
-static char g_cmdBuffer[256] = "/gamemode spectator @s";
-static std::vector<std::string> g_cmdHistory;
+char g_cmdBuffer[256] = "/gamemode spectator @s";
+std::vector<std::string> g_cmdHistory;
 
-static EGLBoolean (*orig_eglSwapBuffers)(EGLDisplay dpy, EGLSurface surface) = nullptr;
-static jboolean (*orig_KeyEvent_fromJava)(JNIEnv*, jobject, jobject, jint, jint, jint, jint, jlong, jlong) = nullptr;
-static jboolean (*orig_isEduMode)(JNIEnv* env, jobject thiz) = nullptr;
-static jboolean (*orig_isPreview)(JNIEnv* env, jobject thiz) = nullptr;
+void* g_addrSwapBuffers = nullptr;
+void* g_addrKeyEvent = nullptr;
+void* g_addrEduMode = nullptr;
+void* g_addrPreview = nullptr;
+
+EGLBoolean (*orig_eglSwapBuffers)(EGLDisplay dpy, EGLSurface surface) = nullptr;
+jboolean (*orig_KeyEvent_fromJava)(JNIEnv*, jobject, jobject, jint, jint, jint, jint, jlong, jlong) = nullptr;
+jboolean (*orig_isEduMode)(JNIEnv* env, jobject thiz) = nullptr;
+jboolean (*orig_isPreview)(JNIEnv* env, jobject thiz) = nullptr;
 
 void ExecuteMinecraftCommand(const std::string& cmd) {
     if (cmd.empty()) return;
@@ -44,17 +56,17 @@ void ExecuteMinecraftCommand(const std::string& cmd) {
     }
 }
 
-static jboolean hook_isEduMode(JNIEnv* env, jobject thiz) {
+jboolean hook_isEduMode(JNIEnv* env, jobject thiz) {
     if (g_modEnabled.load() && g_eduMode.load()) return JNI_TRUE;
     return orig_isEduMode ? orig_isEduMode(env, thiz) : JNI_FALSE;
 }
 
-static jboolean hook_isPreview(JNIEnv* env, jobject thiz) {
+jboolean hook_isPreview(JNIEnv* env, jobject thiz) {
     if (g_modEnabled.load() && g_previewMode.load()) return JNI_TRUE;
     return orig_isPreview ? orig_isPreview(env, thiz) : JNI_FALSE;
 }
 
-static jboolean hook_KeyEvent_fromJava(
+jboolean hook_KeyEvent_fromJava(
     JNIEnv* env, jobject thiz, jobject event,
     jint action, jint keyCode, jint metaState,
     jint repeatCount, jlong downTime, jlong eventTime
@@ -70,7 +82,7 @@ static jboolean hook_KeyEvent_fromJava(
 
 void SyncLeviFloatingButton(ll::mod::NativeMod& self, bool show) {
     if (show) {
-        pl::modmenu::ButtonBuilder(kButtonId, "Admin Panel")
+        [[maybe_unused]] auto ok = pl::modmenu::ButtonBuilder(kButtonId, "Admin Panel")
             .modId(self.getId())
             .moduleId(kModuleId)
             .label("ADM")
@@ -88,15 +100,18 @@ void SyncLeviFloatingButton(ll::mod::NativeMod& self, bool show) {
 void RenderAdminOverlay(int width, int height) {
     if (!g_modEnabled.load() || !g_showMenu.load()) return;
 
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(static_cast<float>(width), static_cast<float>(height));
+
     ImGui_ImplOpenGL3_NewFrame();
-    ImGui_ImplAndroid_NewFrame(width, height);
+    ImGui_ImplAndroid_NewFrame();
     ImGui::NewFrame();
 
     bool show = g_showMenu.load();
     ImGui::SetNextWindowSize(ImVec2(400, 420), ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Admin Ultimate Panel", &show)) {
         if (ImGui::BeginTabBar("AdminTabs")) {
-            
+
             if (ImGui::BeginTabItem("Features")) {
                 ImGui::Text("Engine & Admin Toggles:");
                 ImGui::Separator();
@@ -157,7 +172,7 @@ void RenderAdminOverlay(int width, int height) {
                 bool floatBtn = g_useFloatingBtn.load();
                 if (ImGui::Checkbox("LeviLauncher Floating Button", &floatBtn)) {
                     g_useFloatingBtn.store(floatBtn);
-                    if (auto* mod = ll::mod::NativeMod::current()) SyncLeviFloatingButton(*mod, floatBtn);
+                    SyncLeviFloatingButton(clange_me::ClangeMeMod::instance().getSelf(), floatBtn);
                 }
 
                 bool kbKey = g_useKeyboardKey.load();
@@ -178,7 +193,7 @@ void RenderAdminOverlay(int width, int height) {
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }
 
-static EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
+EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     EGLint width = 0, height = 0;
     eglQuerySurface(dpy, surface, EGL_WIDTH, &width);
     eglQuerySurface(dpy, surface, EGL_HEIGHT, &height);
@@ -200,59 +215,85 @@ static EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     return orig_eglSwapBuffers(dpy, surface);
 }
 
-class UltimateAdminMod : public ll::mod::NativeMod {
-public:
-    bool enable() override {
-        if (void* addr = pl::hook::resolveSymbol("eglSwapBuffers")) {
-            pl::hook::install(addr, (void*)&hook_eglSwapBuffers, (void**)&orig_eglSwapBuffers);
-        }
-        if (void* addr = pl::hook::resolveSymbol("GameActivityKeyEvent_fromJava")) {
-            pl::hook::install(addr, (void*)&hook_KeyEvent_fromJava, (void**)&orig_KeyEvent_fromJava);
-        }
-        if (void* addr = pl::hook::resolveSymbol("Java_com_mojang_minecraftpe_MainActivity_isEduMode")) {
-            pl::hook::install(addr, (void*)&hook_isEduMode, (void**)&orig_isEduMode);
-        }
-        if (void* addr = pl::hook::resolveSymbol("Java_com_mojang_minecraftpe_MainActivity_isPreview")) {
-            pl::hook::install(addr, (void*)&hook_isPreview, (void**)&orig_isPreview);
-        }
+} // namespace
 
-        bool registered = pl::modmenu::ModuleBuilder(kModuleId, "Admin Ultimate")
-            .modId(getSelf().getId())
-            .description("Admin Panel with Custom Commands & Inspection")
-            .defaultEnabled(true)
-            .config("show_floating", "Show Floating Button", pl::modmenu::ConfigType::Toggle, "true")
-            .config("kb_shortcut", "Keyboard Shortcut (Insert/R-Shift)", pl::modmenu::ConfigType::Toggle, "true")
-            .config("edu_mode", "Education Edition Mode", pl::modmenu::ConfigType::Toggle, "false")
-            .onToggle([](std::string_view, bool enabled) {
-                g_modEnabled.store(enabled);
-            })
-            .onConfigChanged([this](std::string_view, std::string_view key, std::string_view value) {
-                bool isOn = (value == "true" || value == "1");
-                if (key == "show_floating") {
-                    g_useFloatingBtn.store(isOn);
-                    SyncLeviFloatingButton(getSelf(), isOn);
-                } else if (key == "kb_shortcut") {
-                    g_useKeyboardKey.store(isOn);
-                } else if (key == "edu_mode") {
-                    g_eduMode.store(isOn);
-                }
-            })
-            .registerModule();
+namespace clange_me {
 
-        if (registered && g_useFloatingBtn.load()) SyncLeviFloatingButton(getSelf(), true);
-        return registered;
+ClangeMeMod& ClangeMeMod::instance() {
+    static ClangeMeMod inst;
+    return inst;
+}
+
+ClangeMeMod::ClangeMeMod() : mSelf(*ll::mod::NativeMod::current()) {}
+
+bool ClangeMeMod::load() {
+    return true;
+}
+
+bool ClangeMeMod::enable() {
+    g_addrSwapBuffers = dlsym(RTLD_DEFAULT, "eglSwapBuffers");
+    if (g_addrSwapBuffers) {
+        pl::memory::hook(g_addrSwapBuffers, reinterpret_cast<void*>(&hook_eglSwapBuffers), reinterpret_cast<void**>(&orig_eglSwapBuffers), pl::memory::PriorityNormal);
     }
 
-    bool disable() override {
-        pl::modmenu::unregisterButton(kButtonId);
-        pl::modmenu::unregisterModule(kModuleId);
-
-        if (void* addr = pl::hook::resolveSymbol("eglSwapBuffers")) pl::hook::uninstall(addr);
-        if (void* addr = pl::hook::resolveSymbol("GameActivityKeyEvent_fromJava")) pl::hook::uninstall(addr);
-        if (void* addr = pl::hook::resolveSymbol("Java_com_mojang_minecraftpe_MainActivity_isEduMode")) pl::hook::uninstall(addr);
-        if (void* addr = pl::hook::resolveSymbol("Java_com_mojang_minecraftpe_MainActivity_isPreview")) pl::hook::uninstall(addr);
-        return true;
+    g_addrKeyEvent = dlsym(RTLD_DEFAULT, "GameActivityKeyEvent_fromJava");
+    if (g_addrKeyEvent) {
+        pl::memory::hook(g_addrKeyEvent, reinterpret_cast<void*>(&hook_KeyEvent_fromJava), reinterpret_cast<void**>(&orig_KeyEvent_fromJava), pl::memory::PriorityNormal);
     }
-};
 
-PL_REGISTER_MOD(UltimateAdminMod);
+    g_addrEduMode = dlsym(RTLD_DEFAULT, "Java_com_mojang_minecraftpe_MainActivity_isEduMode");
+    if (g_addrEduMode) {
+        pl::memory::hook(g_addrEduMode, reinterpret_cast<void*>(&hook_isEduMode), reinterpret_cast<void**>(&orig_isEduMode), pl::memory::PriorityNormal);
+    }
+
+    g_addrPreview = dlsym(RTLD_DEFAULT, "Java_com_mojang_minecraftpe_MainActivity_isPreview");
+    if (g_addrPreview) {
+        pl::memory::hook(g_addrPreview, reinterpret_cast<void*>(&hook_isPreview), reinterpret_cast<void**>(&orig_isPreview), pl::memory::PriorityNormal);
+    }
+
+    bool registered = pl::modmenu::ModuleBuilder(kModuleId, "Admin Ultimate")
+        .modId(getSelf().getId())
+        .description("Admin Panel with Custom Commands & Inspection")
+        .defaultEnabled(true)
+        .config("show_floating", "Show Floating Button", pl::modmenu::ConfigType::Toggle, "true")
+        .config("kb_shortcut", "Keyboard Shortcut (Insert/R-Shift)", pl::modmenu::ConfigType::Toggle, "true")
+        .config("edu_mode", "Education Edition Mode", pl::modmenu::ConfigType::Toggle, "false")
+        .onToggle([](std::string_view, bool enabled) {
+            g_modEnabled.store(enabled);
+        })
+        .onConfigChanged([this](std::string_view, std::string_view key, std::string_view value) {
+            bool isOn = (value == "true" || value == "1");
+            if (key == "show_floating") {
+                g_useFloatingBtn.store(isOn);
+                SyncLeviFloatingButton(getSelf(), isOn);
+            } else if (key == "kb_shortcut") {
+                g_useKeyboardKey.store(isOn);
+            } else if (key == "edu_mode") {
+                g_eduMode.store(isOn);
+            }
+        })
+        .registerModule();
+
+    if (registered && g_useFloatingBtn.load()) {
+        SyncLeviFloatingButton(getSelf(), true);
+    }
+
+    return true;
+}
+
+bool ClangeMeMod::disable() {
+    pl::modmenu::unregisterButton(kButtonId);
+    pl::modmenu::unregisterModule(kModuleId);
+
+    if (g_addrSwapBuffers) pl::memory::unhook(g_addrSwapBuffers, reinterpret_cast<void*>(&hook_eglSwapBuffers));
+    if (g_addrKeyEvent) pl::memory::unhook(g_addrKeyEvent, reinterpret_cast<void*>(&hook_KeyEvent_fromJava));
+    if (g_addrEduMode) pl::memory::unhook(g_addrEduMode, reinterpret_cast<void*>(&hook_isEduMode));
+    if (g_addrPreview) pl::memory::unhook(g_addrPreview, reinterpret_cast<void*>(&hook_isPreview));
+    return true;
+}
+
+bool ClangeMeMod::unload() {
+    return true;
+}
+
+} // namespace clange_me
