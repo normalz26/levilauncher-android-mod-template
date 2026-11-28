@@ -10,6 +10,7 @@
 #include <dlfcn.h>
 #include <jni.h>
 
+#include <array>
 #include <atomic>
 #include <cstring>
 #include <memory>
@@ -35,7 +36,7 @@ std::atomic<bool> g_eduMode{false};
 std::atomic<bool> g_previewMode{false};
 std::atomic<bool> g_adminTunnelView{false};
 
-char g_cmdBuffer = "/gamemode spectator @s";
+std::array<char, 256> g_cmdBuffer = {"/gamemode spectator @s"};
 std::vector<std::string> g_cmdHistory;
 
 void* g_addrSwapBuffers = nullptr;
@@ -135,14 +136,14 @@ void RenderAdminOverlay(int width, int height) {
                 ImGui::Separator();
 
                 ImGui::SetNextItemWidth(-1);
-                ImGui::InputText("##cmd_input", g_cmdBuffer, IM_ARRAYSIZE(g_cmdBuffer));
+                ImGui::InputText("##cmd_input", g_cmdBuffer.data(), g_cmdBuffer.size());
 
                 if (ImGui::Button("Execute Command", ImVec2(180, 40))) {
-                    ExecuteMinecraftCommand(g_cmdBuffer);
+                    ExecuteMinecraftCommand(g_cmdBuffer.data());
                 }
                 ImGui::SameLine();
                 if (ImGui::Button("Clear", ImVec2(80, 40))) {
-                    memset(g_cmdBuffer, 0, sizeof(g_cmdBuffer));
+                    g_cmdBuffer.fill(0);
                 }
 
                 ImGui::Spacing();
@@ -158,7 +159,7 @@ void RenderAdminOverlay(int width, int height) {
                     ImGui::Text("Recent Commands (Tap to reuse):");
                     for (size_t i = 0; i < g_cmdHistory.size(); ++i) {
                         if (ImGui::Selectable(g_cmdHistory[i].c_str())) {
-                            strncpy(g_cmdBuffer, g_cmdHistory[i].c_str(), sizeof(g_cmdBuffer) - 1);
+                            strncpy(g_cmdBuffer.data(), g_cmdHistory[i].c_str(), g_cmdBuffer.size() - 1);
                         }
                     }
                 }
