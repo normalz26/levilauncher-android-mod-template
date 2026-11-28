@@ -7,7 +7,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# 1. ตั้งชื่อม็อดของคุณตรงนี้
 set(MOD_ID "admin_ultimate" CACHE STRING "LeviLauncher mod package directory name")
 set(MOD_NAME "Admin Ultimate Panel" CACHE STRING "LeviLauncher mod display name")
 set(MOD_AUTHOR "AdminDev" CACHE STRING "LeviLauncher mod author")
@@ -18,36 +17,37 @@ set(MOD_ICON "" CACHE STRING "Optional package-relative icon path, such as icon.
 
 include(FetchContent)
 
+set(GH_BASE "https://github.com")
+
 FetchContent_Declare(
     preloader_android
-    GIT_REPOSITORY https://github.com/LiteLDev/preloader-android.git
+    GIT_REPOSITORY "${GH_BASE}/LiteLDev/preloader-android.git"
     GIT_TAG 0.2.2
     SOURCE_SUBDIR cmake/preloader-sdk
 )
 FetchContent_Declare(
     nlohmann_json
-    GIT_REPOSITORY https://github.com/nlohmann/json.git
+    GIT_REPOSITORY "${GH_BASE}/nlohmann/json.git"
     GIT_TAG v3.11.3
 )
 FetchContent_Declare(
     boost_pfr
-    GIT_REPOSITORY https://github.com/boostorg/pfr.git
+    GIT_REPOSITORY "${GH_BASE}/boostorg/pfr.git"
     GIT_TAG boost-1.88.0
 )
 FetchContent_Declare(
     magic_enum
-    GIT_REPOSITORY https://github.com/Neargye/magic_enum.git
+    GIT_REPOSITORY "${GH_BASE}/Neargye/magic_enum.git"
     GIT_TAG v0.9.7
 )
 FetchContent_Declare(
     fmt
-    GIT_REPOSITORY https://github.com/fmtlib/fmt.git
+    GIT_REPOSITORY "${GH_BASE}/fmtlib/fmt.git"
     GIT_TAG 11.2.0
 )
-# 2. เพิ่มการดึง Dear ImGui อัตโนมัติ
 FetchContent_Declare(
     imgui
-    GIT_REPOSITORY https://github.com
+    GIT_REPOSITORY "${GH_BASE}/ocornut/imgui.git"
     GIT_TAG v1.91.5
 )
 
@@ -126,7 +126,6 @@ if(LEVI_LINK_PRELOADER AND NOT TARGET preloader)
     add_subdirectory("${preloader_android_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/_preloader_android")
 endif()
 
-# 3. เพิ่มไฟล์ซอร์สโค้ดของ ImGui เข้าไปในการ Build
 add_library(${MOD_LIBRARY_NAME} SHARED
     src/main.cpp
     src/mod/Config.cpp
@@ -161,7 +160,6 @@ target_link_options(${MOD_LIBRARY_NAME}
         "-Wl,-z,max-page-size=16384"
 )
 
-# 4. ลิงก์ไลบรารี EGL, GLESv2 และ android สำหรับวาดหน้าต่าง ImGui
 find_library(log-lib log REQUIRED)
 target_link_libraries(${MOD_LIBRARY_NAME} PRIVATE
     ${log-lib}
